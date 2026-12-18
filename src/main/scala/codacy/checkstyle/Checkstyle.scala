@@ -1,6 +1,7 @@
 package codacy.checkstyle
 
 import java.nio.file.{Path, Paths}
+import java.util.jar.JarFile
 
 import better.files.File
 import com.codacy.plugins.api.results.{Parameter, Pattern, Result, Tool}
@@ -36,6 +37,7 @@ object Checkstyle extends Tool {
     }
 
     setCheckstyleConfigLocationProperty(configFile)
+    setOfflineDtdCatalogProperty()
 
     val config = ConfigurationLoader.loadConfiguration(
       configFile,
@@ -58,6 +60,30 @@ object Checkstyle extends Tool {
   private def setCheckstyleConfigLocationProperty(configFilePath: String): Unit = {
     val parentPath = File(configFilePath).parent.pathAsString
     System.setProperty("config_loc", parentPath)
+  }
+
+  // Tools run without network: DTDs Checkstyle does not resolve itself must come from its jar, never their URL.
+  private def setOfflineDtdCatalogProperty(): Unit = {
+    System.setProperty("javax.xml.catalog.files", offlineDtdCatalog.toUri.toString)
+  }
+
+  private lazy val offlineDtdCatalog: Path = {
+    val checkstyleJar = Paths.get(classOf[Checker].getProtectionDomain.getCodeSource.getLocation.toURI)
+    val dtdNames = Using.resource(new JarFile(checkstyleJar.toFile)) { jar =>
+      jar.entries.asScala
+        .map(_.getName)
+        .filter(name => name.startsWith("com/puppycrawl/tools/checkstyle/") && name.endsWith(".dtd"))
+        .toList
+    }
+    val catalog =
+      <catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+        {
+        dtdNames.map { name =>
+          <systemSuffix systemIdSuffix={name.split('/').last} uri={s"jar:${checkstyleJar.toUri}!/$name"}/>
+        }
+      }
+      </catalog>
+    FileHelper.createTmpFile(catalog.toString, "checkstyle-catalog", ".xml")
   }
 
   private def run(files: Set[Source.File], config: Configuration): List[Result] = {

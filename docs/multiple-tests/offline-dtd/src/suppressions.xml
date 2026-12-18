@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suppressions SYSTEM "https://unreachable.invalid/dtds/suppressions_1_2.dtd">
+
+<suppressions>
+    <suppress checks="MagicNumber" files="Offline.java"/>
+</suppressions>
